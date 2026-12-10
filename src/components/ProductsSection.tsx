@@ -43,10 +43,21 @@ function getProductIcon(product: ProductItem) {
   return <Droplets className="w-5 h-5" />;
 }
 
+function isSafeImageSrc(src: string): boolean {
+  if (!src) return false;
+  if (src.startsWith('/') && !src.startsWith('//')) return true;
+  try {
+    const parsed = new URL(src);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function ProductImage({ src, alt }: { src: string; alt: string }) {
   const [failed, setFailed] = useState(false);
 
-  if (!src || failed) {
+  if (!isSafeImageSrc(src) || failed) {
     return (
       <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#0A3540] to-[#1E7F4C] p-6 text-center text-white">
         <span className="font-display font-bold text-base">{alt}</span>

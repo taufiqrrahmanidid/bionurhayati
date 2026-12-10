@@ -1,20 +1,22 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# PT. BIO NUR HAYATI — Company Profile & CMS
 
-# Run and deploy your AI Studio app
+Aplikasi profil perusahaan dwibahasa (ID/EN) dan sistem manajemen konten (CMS) untuk **PT. Bio Nur Hayati** (*A Nature Treatment Company*), dibangun dengan **React + Vite + TypeScript + Tailwind CSS v4** dan server backend **Express (Node.js 22)**.
 
-This contains everything you need to run your app locally.
+## Menjalankan Secara Lokal
 
-View your app in AI Studio: https://ai.studio/apps/0bd12f06-ae80-488f-8267-02b4742617fe
+**Prasyarat:** Node.js 22+
 
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
+1. Instal dependensi:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
+2. Salin `.env.example` menjadi `.env` dan sesuaikan variabel bila diperlukan (`PORT`, `CMS_ADMIN_PASSWORD`, `DATABASE_URL`).
+3. Jalankan mode pengembangan:
    `npm run dev`
+
+## Deploy ke VPS / Hosting
+
+1. Build aset frontend:
+   `npm run build`
+2. Jalankan server produksi:
+   `NODE_ENV=production npm start`
+
+Aplikasi menggunakan antarmuka `CmsRepository` di `server/repository.ts` sehingga penyimpanan default (`data/cms-store.json`) dapat langsung diganti dengan adapter database eksternal (PostgreSQL/MySQL/SQLite) tanpa mengubah kode frontend maupun rute API.

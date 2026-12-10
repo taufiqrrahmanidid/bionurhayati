@@ -1,18 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
-  Check,
   Database,
+  KeyRound,
   LogIn,
   LogOut,
   Plus,
   RefreshCw,
   Save,
-  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
 import { ASSET_PATHS } from '../data/defaultContent';
 import { getUiStrings } from '../data/uiStrings';
 import {
@@ -21,11 +18,13 @@ import {
   deleteReactorSpec,
   deleteServiceItem,
   fetchInquiries,
+  loginAdmin,
   saveCompanyProfile,
   saveProductItem,
   saveReactorSpec,
   saveServiceItem,
   seedInitialCmsData,
+  setupInitialAdmin,
   updateInquiryStatus,
 } from '../services/cmsService';
 import type {
@@ -46,14 +45,17 @@ interface CmsModalProps {
   open: boolean;
   onClose: () => void;
   lang: Language;
-  user: User | null;
   authReady: boolean;
+  needsSetup: boolean;
   isAdmin: boolean;
   hasCloudData: boolean;
   profile: CompanyProfileData;
   services: ServiceItem[];
   products: ProductItem[];
   reactors: ReactorSpec[];
+  onAuthSuccess: () => void;
+  onSignOut: () => void;
+  onRefreshAuth: () => Promise<void>;
   onRefreshContent: () => Promise<void>;
   onNotify: (msg: string) => void;
 }
@@ -62,14 +64,17 @@ export function CmsModal({
   open,
   onClose,
   lang,
-  user,
   authReady,
+  needsSetup,
   isAdmin,
   hasCloudData,
   profile,
   services,
   products,
   reactors,
+  onAuthSuccess,
+  onSignOut,
+  onRefreshAuth,
   onRefreshContent,
   onNotify,
 }: CmsModalProps) {
@@ -77,6 +82,8 @@ export function CmsModal({
   const [activeTab, setActiveTab] = useState<CmsTab>('profile');
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
 
   // Profile form state
   const [draftProfile, setDraftProfile] = useState<CompanyProfileData>(profile);
@@ -97,6 +104,12 @@ export function CmsModal({
   useEffect(() => {
     setDraftProfile(profile);
   }, [profile]);
+
+  useEffect(() => {
+    if (open) {
+      void onRefreshAuth();
+    }
+  }, [open, onRefreshAuth]);
 
   useEffect(() => {
     if (open && isAdmin && activeTab === 'inquiries') {
@@ -122,32 +135,78 @@ export function CmsModal({
     }
   };
 
-  const handleSignIn = async () => {
+  const handleSetupAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setAuthError('');
-    if (!auth || !googleProvider) {
+    if (passwordInput.length < 8) {
       setAuthError(
         lang === 'id'
-          ? 'Konfigurasi Firebase belum diisi pada firebase-applet-config.json.'
-          : 'Firebase is not configured yet in firebase-applet-config.json.'
+          ? 'Kata sandi minimal 8 karakter.'
+          : 'Password must be at least 8 characters.'
       );
       return;
     }
+    if (passwordInput !== confirmPasswordInput) {
+      setAuthError(
+        lang === 'id'
+          ? 'Konfirmasi kata sandi tidak cocok.'
+          : 'Password confirmation does not match.'
+      );
+      return;
+    }
+    setBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await setupInitialAdmin(passwordInput);
+      setPasswordInput('');
+      setConfirmPasswordInput('');
+      onAuthSuccess();
+      onNotify(
+        lang === 'id'
+          ? 'Kata sandi administrator disimpan dan CMS aktif.'
+          : 'Administrator password saved and CMS activated.'
+      );
     } catch (err) {
       setAuthError(
         err instanceof Error
           ? err.message
           : lang === 'id'
-          ? 'Gagal masuk dengan Google.'
-          : 'Google sign-in failed.'
+          ? 'Gagal mengaktifkan kata sandi administrator.'
+          : 'Failed to set administrator password.'
       );
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleSignOut = async () => {
-    if (!auth) return;
-    await signOut(auth);
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (!passwordInput) {
+      setAuthError(
+        lang === 'id' ? 'Masukkan kata sandi administrator.' : 'Enter the administrator password.'
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      await loginAdmin(passwordInput);
+      setPasswordInput('');
+      onAuthSuccess();
+    } catch {
+      setAuthError(
+        lang === 'id'
+          ? 'Kata sandi administrator salah.'
+          : 'Invalid administrator password.'
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignOut = () => {
+    setPasswordInput('');
+    setConfirmPasswordInput('');
+    onSignOut();
   };
 
   const handleSeedCloud = async () => {
@@ -157,14 +216,14 @@ export function CmsModal({
       await onRefreshContent();
       onNotify(
         lang === 'id'
-          ? 'Seluruh data profil PT. Bio Nur Hayati berhasil disinkronkan ke cloud.'
-          : 'All initial PT. Bio Nur Hayati profile data synced to cloud.'
+          ? 'Seluruh data profil PT. Bio Nur Hayati berhasil disinkronkan ke server.'
+          : 'All initial PT. Bio Nur Hayati profile data synced to server.'
       );
     } catch {
       onNotify(
         lang === 'id'
-          ? 'Gagal menyinkronkan data ke cloud.'
-          : 'Failed to sync initial data to cloud.'
+          ? 'Gagal menyinkronkan data ke server.'
+          : 'Failed to sync initial data to server.'
       );
     } finally {
       setBusy(false);
@@ -319,7 +378,7 @@ export function CmsModal({
             <p className="text-xs text-slate-300 truncate mt-0.5">{t.cms.subtitle}</p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {user && (
+            {isAdmin && (
               <button
                 type="button"
                 onClick={handleSignOut}
@@ -345,14 +404,81 @@ export function CmsModal({
           <div className="p-12 text-center text-sm text-slate-600">
             {lang === 'id' ? 'Memeriksa sesi autentikasi...' : 'Checking authentication...'}
           </div>
-        ) : !user ? (
-          <div className="p-8 sm:p-12 max-w-md mx-auto text-center space-y-5">
-            <img
-              src={ASSET_PATHS.logo}
-              alt="PT. BIO NUR HAYATI"
-              className="w-14 h-14 object-contain mx-auto"
-            />
-            <div className="space-y-2">
+        ) : !isAdmin && needsSetup ? (
+          <form
+            onSubmit={handleSetupAdmin}
+            className="p-8 sm:p-12 max-w-md w-full mx-auto space-y-5"
+          >
+            <div className="text-center space-y-2">
+              <img
+                src={ASSET_PATHS.logo}
+                alt="PT. BIO NUR HAYATI"
+                className="w-14 h-14 object-contain mx-auto mb-2"
+              />
+              <h3 className="font-display font-bold text-xl text-[#0A3540]">
+                {t.cms.setupTitle}
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">{t.cms.setupDesc}</p>
+            </div>
+            {authError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
+                {authError}
+              </p>
+            )}
+            <div className="space-y-3 text-left">
+              <div>
+                <label htmlFor="cms-setup-pw" className={labelClass}>
+                  {t.cms.passwordLabel}
+                </label>
+                <input
+                  id="cms-setup-pw"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label htmlFor="cms-setup-confirm" className={labelClass}>
+                  {t.cms.confirmPasswordLabel}
+                </label>
+                <input
+                  id="cms-setup-confirm"
+                  type="password"
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={confirmPasswordInput}
+                  onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1E7F4C] hover:bg-[#166039] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+            >
+              <KeyRound className="w-4 h-4" />
+              <span>{t.cms.setupBtn}</span>
+            </button>
+          </form>
+        ) : !isAdmin ? (
+          <form
+            onSubmit={handleSignIn}
+            className="p-8 sm:p-12 max-w-md w-full mx-auto space-y-5"
+          >
+            <div className="text-center space-y-2">
+              <img
+                src={ASSET_PATHS.logo}
+                alt="PT. BIO NUR HAYATI"
+                className="w-14 h-14 object-contain mx-auto mb-2"
+              />
               <h3 className="font-display font-bold text-xl text-[#0A3540]">
                 {t.cms.signInTitle}
               </h3>
@@ -363,34 +489,30 @@ export function CmsModal({
                 {authError}
               </p>
             )}
+            <div className="text-left">
+              <label htmlFor="cms-login-pw" className={labelClass}>
+                {t.cms.passwordLabel}
+              </label>
+              <input
+                id="cms-login-pw"
+                type="password"
+                required
+                maxLength={128}
+                autoComplete="current-password"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                className={inputClass}
+              />
+            </div>
             <button
-              type="button"
-              onClick={handleSignIn}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1E7F4C] hover:bg-[#166039] text-white text-sm font-semibold transition-colors"
+              type="submit"
+              disabled={busy}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1E7F4C] hover:bg-[#166039] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
             >
               <LogIn className="w-4 h-4" />
               <span>{t.cms.signInBtn}</span>
             </button>
-          </div>
-        ) : !isAdmin ? (
-          <div className="p-8 sm:p-12 max-w-md mx-auto text-center space-y-4">
-            <ShieldAlert className="w-10 h-10 text-amber-600 mx-auto" />
-            <h3 className="font-display font-bold text-xl text-[#0A3540]">
-              {t.cms.unauthorizedTitle}
-            </h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              {t.cms.unauthorizedDesc}
-            </p>
-            <p className="text-xs font-mono text-slate-500">{user.email}</p>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-[#0A3540] hover:border-[#0A3540]"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>{t.cms.signOutBtn}</span>
-            </button>
-          </div>
+          </form>
         ) : (
           <>
             {/* Admin Toolbar & Tabs */}
@@ -437,8 +559,8 @@ export function CmsModal({
                     ? t.cms.seedingBtn
                     : hasCloudData
                     ? lang === 'id'
-                      ? 'Reset Data Default ke Cloud'
-                      : 'Reset Default Data to Cloud'
+                      ? 'Reset Data Default ke Server'
+                      : 'Reset Default Data to Server'
                     : t.cms.seedBtn}
                 </span>
               </button>

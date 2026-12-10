@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
 import { Check } from 'lucide-react';
-import { auth } from './firebase';
 import {
   DEFAULT_COMPANY_PROFILE,
   DEFAULT_PRODUCTS,
   DEFAULT_REACTORS,
   DEFAULT_SERVICES,
 } from './data/defaultContent';
-import { checkIsAdmin, fetchPublicContent } from './services/cmsService';
+import {
+  fetchPublicContent,
+  getAuthStatus,
+  hasAdminSession,
+  logoutAdmin,
+} from './services/cmsService';
 import type {
   CompanyProfileData,
   Language,
@@ -50,8 +53,8 @@ export default function App() {
   const [prefillInquiry, setPrefillInquiry] = useState<PrefillInquiry | null>(null);
 
   const [cmsOpen, setCmsOpen] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [needsSetup, setNeedsSetup] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -104,27 +107,25 @@ export default function App() {
     void loadCloudContent();
   }, [loadCloudContent]);
 
-  useEffect(() => {
-    if (!auth) {
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const status = await getAuthStatus();
+      setNeedsSetup(status.needsSetup);
+      setIsAdmin(status.authenticated && hasAdminSession());
+    } catch {
       setIsAdmin(false);
+    } finally {
       setAuthReady(true);
-      return;
     }
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        const admin = await checkIsAdmin(
-          currentUser.uid,
-          currentUser.email,
-          currentUser.emailVerified
-        );
-        setIsAdmin(admin);
-      } else {
-        setIsAdmin(false);
-      }
-      setAuthReady(true);
-    });
-    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    void refreshAuthStatus();
+  }, [refreshAuthStatus]);
+
+  const handleLogout = useCallback(() => {
+    logoutAdmin();
+    setIsAdmin(false);
   }, []);
 
   const handleLangChange = (nextLang: Language) => {
@@ -233,14 +234,20 @@ export default function App() {
         open={cmsOpen}
         onClose={() => setCmsOpen(false)}
         lang={lang}
-        user={user}
         authReady={authReady}
+        needsSetup={needsSetup}
         isAdmin={isAdmin}
         hasCloudData={hasCloudData}
         profile={profile}
         services={services}
         products={products}
         reactors={reactors}
+        onAuthSuccess={() => {
+          setNeedsSetup(false);
+          setIsAdmin(true);
+        }}
+        onSignOut={handleLogout}
+        onRefreshAuth={refreshAuthStatus}
         onRefreshContent={loadCloudContent}
         onNotify={notify}
       />

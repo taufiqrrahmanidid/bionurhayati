@@ -1,6 +1,5 @@
 {
   "name": "PT. BIO NUR HAYATI",
   "description": "Company Profile & Content Management System for PT. BIO NUR HAYATI — A Nature Treatment Company. Bilingual (ID/EN) environmental engineering, EWWTP/EWTP water treatment, organic fertilizers (POP & POC), and pure seawater mineral extracts.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": []
 }
