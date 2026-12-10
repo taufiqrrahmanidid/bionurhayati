@@ -124,6 +124,14 @@ export function CmsModal({
 
   const handleSignIn = async () => {
     setAuthError('');
+    if (!auth || !googleProvider) {
+      setAuthError(
+        lang === 'id'
+          ? 'Konfigurasi Firebase belum diisi pada firebase-applet-config.json.'
+          : 'Firebase is not configured yet in firebase-applet-config.json.'
+      );
+      return;
+    }
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
@@ -138,6 +146,7 @@ export function CmsModal({
   };
 
   const handleSignOut = async () => {
+    if (!auth) return;
     await signOut(auth);
   };
 

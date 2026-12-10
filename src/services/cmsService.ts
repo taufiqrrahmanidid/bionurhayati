@@ -59,11 +59,14 @@ export function sanitizeId(raw: string, fallbackPrefix: string): string {
   return `${fallbackPrefix}-${Date.now()}`;
 }
 
+const localInquiries: InquiryRecord[] = [];
+
 export async function checkIsAdmin(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {
   if (!emailVerified) return false;
   if (email && email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     return true;
   }
+  if (!db) return false;
   try {
     const adminSnap = await getDoc(doc(db, 'admins', uid));
     return adminSnap.exists() && adminSnap.data()?.role === 'admin';
@@ -79,6 +82,16 @@ export async function fetchPublicContent(): Promise<{
   reactors: ReactorSpec[];
   hasCloudData: boolean;
 }> {
+  if (!db) {
+    return {
+      profile: null,
+      services: [],
+      products: [],
+      reactors: [],
+      hasCloudData: false,
+    };
+  }
+
   let profile: CompanyProfileData | null = null;
   let services: ServiceItem[] = [];
   let products: ProductItem[] = [];
@@ -165,7 +178,8 @@ function buildProfilePayload(data: CompanyProfileData, uid: string) {
 }
 
 export async function saveCompanyProfile(data: CompanyProfileData): Promise<void> {
-  const uid = auth.currentUser?.uid;
+  if (!db) throw new Error('Firebase not configured');
+  const uid = auth?.currentUser?.uid;
   if (!uid) throw new Error('Not authenticated');
   const path = 'company_profile/main';
   try {
@@ -176,6 +190,7 @@ export async function saveCompanyProfile(data: CompanyProfileData): Promise<void
 }
 
 export async function saveServiceItem(item: ServiceItem): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const docId = sanitizeId(item.id, 'srv');
   const path = `services/${docId}`;
   try {
@@ -199,6 +214,7 @@ export async function saveServiceItem(item: ServiceItem): Promise<void> {
 }
 
 export async function deleteServiceItem(id: string): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const path = `services/${id}`;
   try {
     await deleteDoc(doc(db, 'services', id));
@@ -208,6 +224,7 @@ export async function deleteServiceItem(id: string): Promise<void> {
 }
 
 export async function saveProductItem(item: ProductItem): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const docId = sanitizeId(item.id, 'prod');
   const path = `products/${docId}`;
   try {
@@ -237,6 +254,7 @@ export async function saveProductItem(item: ProductItem): Promise<void> {
 }
 
 export async function deleteProductItem(id: string): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const path = `products/${id}`;
   try {
     await deleteDoc(doc(db, 'products', id));
@@ -246,6 +264,7 @@ export async function deleteProductItem(id: string): Promise<void> {
 }
 
 export async function saveReactorSpec(item: ReactorSpec): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const docId = sanitizeId(item.id, 'reactor');
   const path = `reactors/${docId}`;
   try {
@@ -263,6 +282,7 @@ export async function saveReactorSpec(item: ReactorSpec): Promise<void> {
 }
 
 export async function deleteReactorSpec(id: string): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const path = `reactors/${id}`;
   try {
     await deleteDoc(doc(db, 'reactors', id));
@@ -272,7 +292,8 @@ export async function deleteReactorSpec(id: string): Promise<void> {
 }
 
 export async function seedInitialCmsData(): Promise<void> {
-  const uid = auth.currentUser?.uid;
+  if (!db) throw new Error('Firebase not configured');
+  const uid = auth?.currentUser?.uid;
   if (!uid) throw new Error('Not authenticated');
   const batch = writeBatch(db);
 
@@ -314,6 +335,21 @@ export async function seedInitialCmsData(): Promise<void> {
 
 export async function submitInquiry(input: InquiryInput): Promise<string> {
   const path = 'inquiries';
+  if (!db) {
+    const id = `local-${Date.now()}`;
+    localInquiries.unshift({
+      id,
+      name: clampString(input.name, 120),
+      contact: clampString(input.contact, 120),
+      sector: clampString(input.sector, 140),
+      capacity: clampString(input.capacity || '-', 120),
+      location: clampString(input.location, 140),
+      notes: clampString(input.notes || '-', 1500),
+      language: input.language,
+      status: 'new',
+    });
+    return id;
+  }
   try {
     const ref = await addDoc(collection(db, path), {
       name: clampString(input.name, 120),
@@ -334,6 +370,7 @@ export async function submitInquiry(input: InquiryInput): Promise<string> {
 }
 
 export async function fetchInquiries(): Promise<InquiryRecord[]> {
+  if (!db) return [...localInquiries];
   const path = 'inquiries';
   try {
     const snap = await getDocs(
@@ -349,6 +386,7 @@ export async function fetchInquiries(): Promise<InquiryRecord[]> {
 }
 
 export async function updateInquiryStatus(id: string, status: InquiryStatus): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const path = `inquiries/${id}`;
   try {
     await updateDoc(doc(db, 'inquiries', id), {
@@ -361,6 +399,7 @@ export async function updateInquiryStatus(id: string, status: InquiryStatus): Pr
 }
 
 export async function deleteInquiry(id: string): Promise<void> {
+  if (!db) throw new Error('Firebase not configured');
   const path = `inquiries/${id}`;
   try {
     await deleteDoc(doc(db, 'inquiries', id));

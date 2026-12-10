@@ -105,6 +105,11 @@ export default function App() {
   }, [loadCloudContent]);
 
   useEffect(() => {
+    if (!auth) {
+      setIsAdmin(false);
+      setAuthReady(true);
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
